@@ -1,117 +1,238 @@
 import json
 import os
-import requests
-from bs4 import BeautifulSoup
 from urllib.parse import urljoin
 
-# Arquivo JSON que guarda o histórico de editais já notificados
+import requests
+from bs4 import BeautifulSoup
+
 HISTORICO_FILE = 'editais_vistos.json'
 BASE_URL = 'https://portal.imd.ufrn.br'
 URL_PORTAL = f'{BASE_URL}/portal/editais'
 
-def carregar_historico():
-    """Carrega a lista de editais já vistos do arquivo JSON."""
-    if os.path.exists(HISTORICO_FILE):
-        try:
-            with open(HISTORICO_FILE, 'r', encoding='utf-8') as f:
-                return set(json.load(f))
-        except Exception as e:
-            print(f"Erro ao carregar histórico: {e}")
-            return set()
-    return set()
+CAMPOS_EDITAL = {
+    'identificacao': 'Edital',
+    'titulo': 'Seleção',
+    'inscricoes': 'Prazo',
+    'categoria': 'Categoria',
+}
 
-def salvar_historico(historico):
-    """Salva a lista atualizada de editais vistos no JSON."""
+
+def carregar_historico():
+    """Carrega o histórico novo ou os textos salvos pelas versões anteriores."""
+    if not os.path.exists(HISTORICO_FILE):
+        return {}, []
+
     try:
-        with open(HISTORICO_FILE, 'w', encoding='utf-8') as f:
-            json.dump(list(historico), f, ensure_ascii=False, indent=2)
-    except Exception as e:
-        print(f"Erro ao salvar histórico: {e}")
+        with open(HISTORICO_FILE, 'r', encoding='utf-8') as arquivo:
+            dados = json.load(arquivo)
+    except (OSError, json.JSONDecodeError) as erro:
+        raise RuntimeError(f'Erro ao carregar histórico: {erro}') from erro
+
+    if isinstance(dados, list) and all(isinstance(item, str) for item in dados):
+        return {}, dados
+
+    if (
+        isinstance(dados, dict)
+        and dados.get('version') == 2
+        and isinstance(dados.get('items'), dict)
+        and isinstance(dados.get('legacy', []), list)
+        and all(
+            isinstance(url, str) and isinstance(edital, dict)
+            for url, edital in dados['items'].items()
+        )
+        and all(isinstance(item, str) for item in dados.get('legacy', []))
+    ):
+        return dados['items'], dados.get('legacy', [])
+
+    raise ValueError('Formato inválido no arquivo de histórico de editais.')
+
+
+def salvar_historico(historico, historico_legado):
+    """Salva os dados usados para detectar novas publicações e alterações."""
+    with open(HISTORICO_FILE, 'w', encoding='utf-8') as arquivo:
+        json.dump(
+            {
+                'version': 2,
+                'items': historico,
+                'legacy': historico_legado,
+            },
+            arquivo,
+            ensure_ascii=False,
+            indent=2,
+        )
+
+
+def extrair_editais(html):
+    """Extrai cada card pelo link próprio, sem capturar contêineres agregados."""
+    soup = BeautifulSoup(html, 'html.parser')
+    editais = {}
+
+    for link in soup.select('a[href*="/portal/visualizar/"]'):
+        identificacao = link.select_one('.box-card-badge')
+        titulo = link.select_one('.card-title')
+        inscricoes = link.select_one('.card-text')
+        categorias = link.select('.tags small')
+
+        edital = {
+            'identificacao': ' '.join(identificacao.get_text(' ', strip=True).split())
+            if identificacao
+            else '',
+            'titulo': ' '.join(titulo.get_text(' ', strip=True).split())
+            if titulo
+            else '',
+            'inscricoes': ' '.join(inscricoes.get_text(' ', strip=True).split())
+            if inscricoes
+            else '',
+            'categoria': ', '.join(
+                ' '.join(categoria.get_text(' ', strip=True).split())
+                for categoria in categorias
+            ),
+        }
+
+        if not edital['identificacao'] and not edital['titulo']:
+            continue
+
+        editais[urljoin(BASE_URL, link['href'])] = edital
+
+    return editais
+
+
+def _normalizar(texto):
+    return ' '.join(texto.casefold().split())
+
+
+def _consta_no_historico_legado(edital, historico_legado):
+    registros = [_normalizar(registro) for registro in historico_legado]
+    identificacao = _normalizar(edital['identificacao'])
+    if identificacao and any(identificacao in registro for registro in registros):
+        return True
+
+    campos = (
+        _normalizar(edital['titulo']),
+        _normalizar(edital['inscricoes']),
+        _normalizar(edital['categoria']),
+    )
+    return bool(
+        len(campos[0]) >= 20
+        and all(campos)
+        and any(all(campo in registro for campo in campos) for registro in registros)
+    )
+
+
+def formatar_mensagem(url, edital, anterior=None):
+    """Monta um alerta curto; em atualizações, inclui somente campos alterados."""
+    if anterior is None:
+        linhas = ['🆕 Novo edital', edital['identificacao']]
+        for campo in ('titulo', 'inscricoes', 'categoria'):
+            if edital[campo]:
+                linhas.append(f'{CAMPOS_EDITAL[campo]}: {edital[campo]}')
+    else:
+        linhas = ['🔄 Edital atualizado', edital['identificacao']]
+        for campo, rotulo in CAMPOS_EDITAL.items():
+            valor_anterior = anterior.get(campo, '')
+            valor_atual = edital.get(campo, '')
+            if valor_anterior != valor_atual:
+                anterior_exibido = valor_anterior or 'não informado'
+                atual_exibido = valor_atual or 'removido'
+                linhas.append(
+                    f'{rotulo}: {anterior_exibido} → {atual_exibido}'
+                )
+
+    linhas.extend(('', f'🔗 {url}'))
+    return '\n'.join(linhas)
+
 
 def enviar_telegram(mensagem):
-    """Envia uma mensagem individual para o bot do Telegram."""
+    """Envia a mensagem e informa se o Telegram a aceitou."""
     token = os.environ.get('TELEGRAM_TOKEN')
     chat_id = os.environ.get('TELEGRAM_CHAT_ID')
 
     if not token or not chat_id:
-        print("Erro: TELEGRAM_TOKEN ou TELEGRAM_CHAT_ID não configurados.")
-        return
+        print('Erro: TELEGRAM_TOKEN ou TELEGRAM_CHAT_ID não configurados.')
+        return False
 
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    url = f'https://api.telegram.org/bot{token}/sendMessage'
     payload = {
         'chat_id': chat_id,
         'text': mensagem,
-        'parse_mode': 'Markdown',
-        'disable_web_page_preview': True
+        'disable_web_page_preview': True,
     }
 
     try:
-        res = requests.post(url, data=payload, timeout=10)
-        if res.status_code != 200:
-            print(f"Erro ao enviar para o Telegram: {res.text}")
-    except Exception as e:
-        print(f"Falha na conexão com o Telegram: {e}")
+        resposta = requests.post(url, data=payload, timeout=10)
+    except requests.RequestException as erro:
+        print(f'Falha na conexão com o Telegram: {erro}')
+        return False
+
+    if not resposta.ok:
+        print(f'Erro ao enviar para o Telegram: {resposta.text}')
+        return False
+
+    try:
+        resultado = resposta.json()
+    except ValueError:
+        print('Erro ao enviar para o Telegram: resposta inválida.')
+        return False
+
+    if not resultado.get('ok'):
+        print(f"Erro ao enviar para o Telegram: {resultado.get('description', resultado)}")
+        return False
+
+    return True
+
 
 def monitorar():
-    editais_vistos = carregar_historico()
-    
+    historico, historico_legado = carregar_historico()
     headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
     }
 
     try:
-        response = requests.get(URL_PORTAL, headers=headers, timeout=15)
-        response.raise_for_status()
-    except Exception as e:
-        print(f"Erro ao acessar o portal do IMD: {e}")
+        resposta = requests.get(URL_PORTAL, headers=headers, timeout=15)
+        resposta.raise_for_status()
+    except requests.RequestException as erro:
+        print(f'Erro ao acessar o portal do IMD: {erro}')
         return
 
-    soup = BeautifulSoup(response.text, 'html.parser')
+    editais = extrair_editais(resposta.text)
+    if not editais:
+        print('Nenhum edital encontrado; histórico preservado.')
+        return
 
-    # Busca as linhas/blocos de editais na página
-    blocos_editais = soup.find_all(['tr', 'div', 'li'], class_=lambda c: c and any(x in c.lower() for x in ['edital', 'linha', 'item', 'card']))
+    novos = 0
+    atualizados = 0
+    historico_alterado = False
 
-    if not blocos_editais:
-        blocos_editais = soup.find_all('tr')
+    for url, edital in editais.items():
+        anterior = historico.get(url)
 
-    novos_editais_count = 0
-
-    for bloco in blocos_editais:
-        texto_limpo = " ".join(bloco.get_text().split())
-
-        # Ignora blocos vazios ou cabeçalhos
-        if len(texto_limpo) < 20 or ("Inscrições" not in texto_limpo and "Processo" not in texto_limpo):
+        if anterior is None and _consta_no_historico_legado(edital, historico_legado):
+            historico[url] = edital
+            historico_alterado = True
             continue
 
-        # Tenta encontrar um link específico (`<a>`) dentro do bloco do edital
-        link_tag = bloco.find('a', href=True)
-        if link_tag and link_tag['href']:
-            link_edital = urljoin(BASE_URL, link_tag['href'])
+        if anterior == edital:
+            continue
+
+        mensagem = formatar_mensagem(url, edital, anterior)
+        if not enviar_telegram(mensagem):
+            continue
+
+        historico[url] = edital
+        historico_alterado = True
+        if anterior is None:
+            novos += 1
         else:
-            link_edital = URL_PORTAL  # Fallback para o portal geral se não achar link interno
+            atualizados += 1
 
-        id_edital = texto_limpo
+    if historico_alterado:
+        salvar_historico(historico, historico_legado)
 
-        # Se for um edital novo
-        if id_edital not in editais_vistos:
-            novos_editais_count += 1
-            editais_vistos.add(id_edital)
-
-            # Formata a mensagem com o link específico apontando direto para o edital
-            mensagem = (
-                f"🚨 *NOVO EDITAL OU ATUALIZAÇÃO DETECTADA!*\n\n"
-                f"{texto_limpo}\n\n"
-                f"🔗 [Acessar Página do Edital]({link_edital})"
-            )
-            
-            enviar_telegram(mensagem)
-            print(f"Novo edital enviado com link direto: {texto_limpo[:50]}...")
-
-    if novos_editais_count > 0:
-        salvar_historico(editais_vistos)
-        print(f"Sucesso: {novos_editais_count} novo(s) edital(is) notificado(s).")
+    if novos or atualizados:
+        print(f'Sucesso: {novos} novo(s) e {atualizados} atualizado(s) notificado(s).')
     else:
-        print("Nenhum edital novo detectado nesta verificação.")
+        print('Nenhum edital novo ou atualizado nesta verificação.')
+
 
 if __name__ == '__main__':
     monitorar()
