@@ -13,6 +13,10 @@ from monitor_editais import (
 
 
 class MonitorEditaisTest(unittest.TestCase):
+    def test_envio_telegram_sem_configuracao_nao_considera_sucesso(self):
+        with patch.dict('os.environ', {}, clear=True):
+            self.assertFalse(monitor_editais.enviar_telegram('Teste'))
+
     def test_extrai_cards_individuais_sem_texto_agregado(self):
         html = '''
         <div class="box-card">

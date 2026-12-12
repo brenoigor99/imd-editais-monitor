@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 from urllib.parse import urljoin
 
 import requests
@@ -192,15 +193,16 @@ def monitorar():
         resposta.raise_for_status()
     except requests.RequestException as erro:
         print(f'Erro ao acessar o portal do IMD: {erro}')
-        return
+        return False
 
     editais = extrair_editais(resposta.text)
     if not editais:
         print('Nenhum edital encontrado; histórico preservado.')
-        return
+        return True
 
     novos = 0
     atualizados = 0
+    falhas_envio = 0
     historico_alterado = False
 
     for url, edital in editais.items():
@@ -216,6 +218,7 @@ def monitorar():
 
         mensagem = formatar_mensagem(url, edital, anterior)
         if not enviar_telegram(mensagem):
+            falhas_envio += 1
             continue
 
         historico[url] = edital
@@ -233,6 +236,15 @@ def monitorar():
     else:
         print('Nenhum edital novo ou atualizado nesta verificação.')
 
+    if falhas_envio:
+        print(
+            f'Erro: {falhas_envio} edital(is) não foi/foram enviado(s) ao Telegram.',
+            'Confirme TELEGRAM_TOKEN e TELEGRAM_CHAT_ID.',
+        )
+        return False
+
+    return True
+
 
 if __name__ == '__main__':
-    monitorar()
+    sys.exit(0 if monitorar() else 1)
