@@ -4,10 +4,39 @@ Bot em Python desenvolvido para monitorar automaticamente o portal de editais do
 
 ## 🚀 Funcionalidades
 
+- **Publicações do edital:** Avisa sobre documentos novos ou alterados na página de cada edital (retificações, homologações e resultados).
 - **Web Scraping:** Raspa periodicamente o portal de editais utilizando `requests` e `BeautifulSoup`.
 - **Persistência de Estado:** Mantém um histórico local (`editais_vistos.json`) para evitar alertas duplicados.
 - **Notificação Via Telegram:** Envia alertas curtos por edital; em atualizações, mostra somente os campos que mudaram.
 - **Execução Automatizada:** Agendado via **GitHub Actions** para rodar periodicamente sem necessidade de servidor dedicado.
+
+## 🔔 Escolher editais para acompanhar
+
+No Telegram, envie `/editais` ao bot para receber a lista de editais em andamento,
+com botões para acompanhar ou parar de acompanhar cada um. Os avisos de novos
+editais também terão esses botões. Use `/seguidos` para listar os editais que
+está acompanhando, inclusive os que já foram encerrados.
+
+Quando um edital passar para “Encerrados”, ele sai de `/editais`. Se você o
+estiver acompanhando, continuará recebendo publicações posteriores; ele ficará
+em `/seguidos`, onde poderá parar de acompanhar.
+
+Como o monitor roda a cada 15 minutos, pode levar até 15 minutos para processar
+uma escolha. A lista também pode ser editada diretamente em `editais_seguidos.json`:
+
+```json
+[
+  "907",
+  "910"
+]
+```
+
+O ID é o número no fim do link do edital, depois de `/portal/visualizar/`.
+Avisos sobre editais novos continuam sendo enviados para todos; publicações
+posteriores, como homologações e resultados, só são enviadas para os IDs listados.
+Com a lista vazia (`[]`), nenhuma publicação posterior é enviada. O monitor
+começa a avisar a partir das próximas publicações, sem reenviar documentos antigos.
+As escolhas feitas no Telegram são salvas automaticamente pelo GitHub Actions.
 
 ## 🛠️ Tecnologias Utilizadas
 
