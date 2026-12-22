@@ -12,10 +12,12 @@ Bot em Python desenvolvido para monitorar automaticamente o portal de editais do
 
 ## 🔔 Escolher editais para acompanhar
 
-No Telegram, envie `/editais` ao bot para receber a lista de editais em andamento,
-com botões para acompanhar ou parar de acompanhar cada um. Os avisos de novos
-editais também terão esses botões. Use `/seguidos` para listar os editais que
-está acompanhando, inclusive os que já foram encerrados.
+No Telegram, envie `/editais` ao bot para ver os editais em andamento e os
+documentos já publicados em cada um. Cada edital mostra somente a ação
+disponível: **Acompanhar** ou **Parar**. Os avisos de novos editais também
+mostram apenas a ação correspondente ao estado atual. Use `/seguidos` para ver
+os editais acompanhados e seus documentos, inclusive os que já foram encerrados.
+Cliques repetidos na mesma ação não geram confirmações duplicadas.
 
 Quando um edital passar para “Encerrados”, ele sai de `/editais`. Se você o
 estiver acompanhando, continuará recebendo publicações posteriores; ele ficará

@@ -256,22 +256,24 @@ def enviar_telegram(mensagem, reply_markup=None):
     return True
 
 
-def teclado_edital(url):
+def teclado_edital(url, ids_seguidos):
     identificador = urlsplit(url).path.rstrip('/').rsplit('/', 1)[-1]
     if not identificador.isdigit():
         return None
 
+    if identificador in ids_seguidos:
+        acao = {
+            'text': f'🔕 Parar {identificador}',
+            'callback_data': f'u:{identificador}',
+        }
+    else:
+        acao = {
+            'text': f'✅ Acompanhar {identificador}',
+            'callback_data': f's:{identificador}',
+        }
+
     return {
-        'inline_keyboard': [[
-            {
-                'text': '✅ Receber atualizações',
-                'callback_data': f's:{identificador}',
-            },
-            {
-                'text': '🔕 Não acompanhar',
-                'callback_data': f'u:{identificador}',
-            },
-        ]],
+        'inline_keyboard': [[acao]],
     }
 
 
@@ -309,32 +311,26 @@ def _responder_callback_query(callback_id, texto):
     return True
 
 
-def _formatar_menu_editais(editais):
-    linhas = [
-        'Escolha quais editais quer acompanhar. '
-        'Use os botões para receber ou parar as publicações:',
-    ]
-    botoes = []
-
+def _formatar_menu_editais(editais, paginas, ids_seguidos):
+    mensagens = []
     for url, edital in editais.items():
         identificador = urlsplit(url).path.rstrip('/').rsplit('/', 1)[-1]
         if not identificador.isdigit():
             continue
 
         nome = edital.get('identificacao') or edital.get('titulo') or identificador
-        linhas.append(f'{nome} (ID {identificador})')
-        botoes.append([
-            {
-                'text': f'✅ Acompanhar {identificador}',
-                'callback_data': f's:{identificador}',
-            },
-            {
-                'text': f'🔕 Parar {identificador}',
-                'callback_data': f'u:{identificador}',
-            },
-        ])
+        linhas = [f'{nome} (ID {identificador})']
+        publicacoes = paginas.get(url, [])
+        if publicacoes:
+            linhas.extend(f'📄 {publicacao["nome"]}' for publicacao in publicacoes)
+        else:
+            linhas.append('Ainda sem publicações registradas.')
 
-    return '\n'.join(linhas), {'inline_keyboard': botoes}
+        teclado = teclado_edital(url, ids_seguidos)
+        if teclado is not None:
+            mensagens.append(('\n'.join(linhas), teclado))
+
+    return mensagens
 
 
 def processar_atualizacoes_telegram(
@@ -342,6 +338,7 @@ def processar_atualizacoes_telegram(
     ids_seguidos,
     editais_em_andamento,
     editais_conhecidos,
+    paginas,
 ):
     """Processa comandos e cliques recebidos desde a última execução."""
     token = os.environ.get('TELEGRAM_TOKEN')
@@ -439,12 +436,14 @@ def processar_atualizacoes_telegram(
                 vazio = ''
 
             if menu is not None:
-                texto, teclado = _formatar_menu_editais(menu)
-                if not menu:
-                    texto = vazio
-                    teclado = None
-                if not enviar_telegram(texto, reply_markup=teclado):
-                    interacoes_ok = False
+                mensagens = _formatar_menu_editais(menu, paginas, ids_seguidos)
+                if not mensagens:
+                    if not enviar_telegram(vazio):
+                        interacoes_ok = False
+                else:
+                    for texto, teclado in mensagens:
+                        if not enviar_telegram(texto, reply_markup=teclado):
+                            interacoes_ok = False
 
         callback = atualizacao.get('callback_query') or {}
         if not isinstance(callback, dict) or not callback:
@@ -476,18 +475,29 @@ def processar_atualizacoes_telegram(
 
         acao, identificador = correspondencia.groups()
         if acao == 's':
-            lista_alterada = identificador not in ids_seguidos or lista_alterada
-            ids_seguidos.add(identificador)
-            confirmacao = f'Pronto! Você receberá publicações do edital {identificador}.'
+            alterou = identificador not in ids_seguidos
+            if alterou:
+                ids_seguidos.add(identificador)
+                confirmacao = (
+                    f'Pronto! Você receberá publicações do edital {identificador}.'
+                )
+            else:
+                confirmacao = f'Você já acompanha o edital {identificador}.'
         else:
-            lista_alterada = identificador in ids_seguidos or lista_alterada
-            ids_seguidos.discard(identificador)
-            confirmacao = f'Você não receberá mais publicações do edital {identificador}.'
+            alterou = identificador in ids_seguidos
+            if alterou:
+                ids_seguidos.remove(identificador)
+                confirmacao = (
+                    f'Você não receberá mais publicações do edital {identificador}.'
+                )
+            else:
+                confirmacao = f'O edital {identificador} já não está acompanhado.'
 
+        lista_alterada = alterou or lista_alterada
         callback_id = callback.get('id')
         if isinstance(callback_id, str):
             _responder_callback_query(callback_id, confirmacao)
-        if not enviar_telegram(confirmacao):
+        if alterou and not enviar_telegram(confirmacao):
             interacoes_ok = False
 
     return atualizacao_seguinte, lista_alterada, interacoes_ok
@@ -581,7 +591,7 @@ def verificar_publicacoes(urls, editais, paginas, editais_seguidos):
 
             if enviar_telegram(
                 '\n'.join(linhas),
-                reply_markup=teclado_edital(url),
+                reply_markup=teclado_edital(url, editais_seguidos),
             ):
                 paginas[url].append(publicacao)
                 enviadas += 1
@@ -617,6 +627,7 @@ def monitorar():
             editais_seguidos,
             editais_em_andamento,
             editais_conhecidos,
+            paginas,
         )
     )
     if lista_seguidos_alterada:
@@ -639,7 +650,10 @@ def monitorar():
             continue
 
         mensagem = formatar_mensagem(url, edital, anterior)
-        if not enviar_telegram(mensagem, reply_markup=teclado_edital(url)):
+        if not enviar_telegram(
+            mensagem,
+            reply_markup=teclado_edital(url, editais_seguidos),
+        ):
             falhas_envio += 1
             continue
 

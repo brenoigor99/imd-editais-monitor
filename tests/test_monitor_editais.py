@@ -255,6 +255,7 @@ class MonitorEditaisTest(unittest.TestCase):
                 ids_seguidos,
                 {},
                 {},
+                {},
             )
 
         self.assertEqual(offset, 43)
@@ -281,6 +282,12 @@ class MonitorEditaisTest(unittest.TestCase):
                 'identificacao': '002/2026 - Projeto Encerrado',
             },
         }
+        paginas = {
+            'https://portal.imd.ufrn.br/portal/visualizar/907': [
+                {'nome': 'Edital de Seleção'},
+                {'nome': 'Homologação'},
+            ],
+        }
 
         with (
             patch.dict(
@@ -295,6 +302,7 @@ class MonitorEditaisTest(unittest.TestCase):
                 set(),
                 editais,
                 editais_conhecidos,
+                paginas,
             )
 
         teclado = enviar.call_args.kwargs['reply_markup']
@@ -302,11 +310,14 @@ class MonitorEditaisTest(unittest.TestCase):
         self.assertFalse(alterada)
         self.assertTrue(sucesso)
         self.assertIn('001/2026 - Projeto Exemplo', enviar.call_args.args[0])
+        self.assertIn('Edital de Seleção', enviar.call_args.args[0])
+        self.assertIn('Homologação', enviar.call_args.args[0])
         self.assertNotIn('Projeto Encerrado', enviar.call_args.args[0])
         self.assertEqual(
             teclado['inline_keyboard'][0][0]['callback_data'],
             's:907',
         )
+        self.assertEqual(len(teclado['inline_keyboard'][0]), 1)
 
     def test_comando_seguidos_lista_edital_encerrado(self):
         atualizacao = {
@@ -334,13 +345,71 @@ class MonitorEditaisTest(unittest.TestCase):
                 {'908'},
                 {},
                 encerrado,
+                {
+                    'https://portal.imd.ufrn.br/portal/visualizar/908': [
+                        {'nome': 'Edital'},
+                        {'nome': 'Resultado final'},
+                    ],
+                },
             )
 
         self.assertIn('Projeto Encerrado', enviar.call_args.args[0])
+        self.assertIn('Resultado final', enviar.call_args.args[0])
         self.assertEqual(
-            enviar.call_args.kwargs['reply_markup']['inline_keyboard'][0][1]['callback_data'],
+            enviar.call_args.kwargs['reply_markup']['inline_keyboard'][0][0]['callback_data'],
             'u:908',
         )
+        self.assertEqual(
+            len(enviar.call_args.kwargs['reply_markup']['inline_keyboard'][0]),
+            1,
+        )
+
+    def test_cliques_repetidos_nao_enviam_confirmacao_duplicada(self):
+        atualizacoes = [
+            {
+                'update_id': 11,
+                'callback_query': {
+                    'id': 'callback-1',
+                    'data': 's:907',
+                    'message': {'chat': {'id': 123}},
+                },
+            },
+            {
+                'update_id': 12,
+                'callback_query': {
+                    'id': 'callback-2',
+                    'data': 's:907',
+                    'message': {'chat': {'id': 123}},
+                },
+            },
+        ]
+        resposta_updates = Mock(ok=True)
+        resposta_updates.json.return_value = {'ok': True, 'result': atualizacoes}
+        resposta_callback = Mock(ok=True)
+        resposta_callback.json.return_value = {'ok': True}
+
+        with (
+            patch.dict(
+                'os.environ',
+                {'TELEGRAM_TOKEN': 'token-de-teste', 'TELEGRAM_CHAT_ID': '123'},
+            ),
+            patch.object(monitor_editais.requests, 'get', return_value=resposta_updates),
+            patch.object(monitor_editais.requests, 'post', return_value=resposta_callback),
+            patch.object(monitor_editais, 'enviar_telegram', return_value=True) as enviar,
+        ):
+            offset, alterada, sucesso = monitor_editais.processar_atualizacoes_telegram(
+                0,
+                set(),
+                {},
+                {},
+                {},
+            )
+
+        self.assertEqual(offset, 13)
+        self.assertTrue(alterada)
+        self.assertTrue(sucesso)
+        self.assertEqual(enviar.call_count, 1)
+        self.assertIn('Pronto!', enviar.call_args.args[0])
 
     def test_monitor_salva_selecao_feita_no_telegram(self):
         atualizacao = {
