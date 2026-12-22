@@ -90,6 +90,12 @@
       "titulo": "PROCESSO SELETIVO SIMPLIFICADO",
       "inscricoes": "Inscrições até 29/12/2026",
       "categoria": "Bolsas de Pesquisa"
+    },
+    "https://portal.imd.ufrn.br/portal/visualizar/913": {
+      "identificacao": "001/2026 - REDE SOFIA - UFC",
+      "titulo": "PROCESSO SELETIVO PARA PESQUISADOR",
+      "inscricoes": "Inscrições até 28/12/2026",
+      "categoria": "Bolsa e-Tec"
     }
   },
   "legacy": [
@@ -244,6 +250,11 @@
         "data": "16/12/2026",
         "nome": "Homologação das Inscrições",
         "link": "https://portal.imd.ufrn.br/portal/processoSeletivo/downloadPorNome?nome=01a28067-e4a0-7d99-9947-0fb80fdc3acc&id=910"
+      },
+      {
+        "data": "22/12/2026",
+        "nome": "Resultado Final",
+        "link": "https://portal.imd.ufrn.br/portal/processoSeletivo/downloadPorNome?nome=01a29e5b-1000-75f9-969f-90dc2bb216ff&id=910"
       }
     ],
     "https://portal.imd.ufrn.br/portal/visualizar/912": [
@@ -456,6 +467,13 @@
         "data": "23/11/2026",
         "nome": "Resultado Final",
         "link": "https://portal.imd.ufrn.br/portal/processoSeletivo/downloadPorNome?nome=01a208ac-671e-7355-8b48-14018b45aeb7&id=900"
+      }
+    ],
+    "https://portal.imd.ufrn.br/portal/visualizar/913": [
+      {
+        "data": "22/12/2026",
+        "nome": "Edital de Seleção",
+        "link": "https://portal.imd.ufrn.br/portal/processoSeletivo/downloadPorNome?nome=01a29e58-6eee-74af-8628-15356b6948b1&id=913"
       }
     ]
   },
