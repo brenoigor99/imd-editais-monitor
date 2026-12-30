@@ -95,7 +95,13 @@
       "identificacao": "001/2026 - REDE SOFIA - UFC",
       "titulo": "PROCESSO SELETIVO PARA PESQUISADOR",
       "inscricoes": "Inscrições até 28/12/2026",
-      "categoria": "Bolsa e-Tec"
+      "categoria": "Bolsas de Pesquisa"
+    },
+    "https://portal.imd.ufrn.br/portal/visualizar/914": {
+      "identificacao": "004/2026 - CNDIA",
+      "titulo": "PROCESSO SELETIVO PARA BOLSISTA ESPECIALISTA CONVIDADO — PERFIL ADMINISTRATIVO",
+      "inscricoes": "Inscrições até 12/01/2027",
+      "categoria": "Bolsas de Pesquisa"
     }
   },
   "legacy": [
@@ -494,6 +500,23 @@
         "data": "29/12/2026",
         "nome": "Horário das entrevistas",
         "link": "https://portal.imd.ufrn.br/portal/processoSeletivo/downloadPorNome?nome=01a2c208-6a7c-74ca-a7c3-95e8f2d28c87&id=913"
+      },
+      {
+        "data": "30/12/2026",
+        "nome": "Retificação da Análise Curricular",
+        "link": "https://portal.imd.ufrn.br/portal/processoSeletivo/downloadPorNome?nome=01a2c6b5-8c75-78da-bf0c-bb551bcdff34&id=913"
+      },
+      {
+        "data": "30/12/2026",
+        "nome": "Retificação do Horário das Entrevistas",
+        "link": "https://portal.imd.ufrn.br/portal/processoSeletivo/downloadPorNome?nome=01a2c6b6-2294-7bf7-a438-4ca1014e3621&id=913"
+      }
+    ],
+    "https://portal.imd.ufrn.br/portal/visualizar/914": [
+      {
+        "data": "30/12/2026",
+        "nome": "Edital de Seleção",
+        "link": "https://portal.imd.ufrn.br/portal/processoSeletivo/downloadPorNome?nome=01a2c6bd-8074-72b5-b5ca-c484751350ff&id=914"
       }
     ]
   },
